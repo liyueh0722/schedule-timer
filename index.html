@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Timer & Calendar Planner</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Tone.js for alarm chime (no external audio files needed) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Load Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            tomato: {
+              50: '#fff5f3',
+              100: '#ffe6e1',
+              200: '#ffd1c8',
+              300: '#ffb0a1',
+              400: '#ff8169',
+              500: '#f55638',
+              600: '#e23b1c',
+              700: '#be2d13',
+            },
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-stone-50 text-stone-800 font-sans min-h-screen antialiased selection:bg-tomato-200 selection:text-tomato-700">
+
+  <!-- Top-right notification Toast container (replaces alert) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Main container -->
+  <div class="max-w-5xl mx-auto px-4 py-6 sm:py-10 space-y-6">
+
+    <!-- Header bar -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-tomato-500 text-white flex items-center justify-center shadow-md shadow-tomato-500/20 text-2xl shrink-0" aria-hidden="true">
+          🍅
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Focus Pomodoro</h1>
+          <p class="text-xs sm:text-sm text-stone-500">Custom countdown timers, daily tasks, and advance scheduling</p>
+        </div>
+      </div>
+
+      <!-- Sound toggle and Stop Sound controls -->
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <button id="sound-toggle-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 transition cursor-pointer">
+          <span id="sound-icon">🔔</span>
+          <span id="sound-label">Sound On</span>
+        </button>
+        <button id="stop-sound-btn" type="button" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-stone-100 text-stone-400 border border-stone-200 transition cursor-not-allowed">
+          <span>🔕</span>
+          <span>Stop Sound</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Upper section: Pomodoro Timer + Daily To-Do List -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left: Pomodoro Timer Card -->
+      <section class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-sm border border-stone-200/80 flex flex-col items-center">
+
+        <!-- Current focus task banner -->
+        <div class="w-full mb-5 flex items-center justify-between gap-2 bg-tomato-50/80 border border-tomato-100 rounded-2xl px-4 py-2.5">
+          <div class="min-w-0">
+            <span class="block text-[11px] font-semibold uppercase tracking-wider text-tomato-500">Current Focus Task</span>
+            <p id="active-task-display" class="text-sm font-semibold text-stone-800 truncate">Free Focus Mode (select a task on the right)</p>
+          </div>
+          <button id="clear-active-task-btn" type="button" class="hidden shrink-0 text-xs font-medium text-tomato-600 hover:text-tomato-700 bg-white px-2.5 py-1 rounded-lg border border-tomato-200 transition cursor-pointer">
+            Unlink
+          </button>
+        </div>
+
+        <!-- Circular progress ring and countdown display -->
+        <div class="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center my-2">
+          <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220" aria-hidden="true">
+            <!-- Background track -->
+            <circle cx="110" cy="110" r="96" fill="none" stroke="#f5f5f4" stroke-width="12"></circle>
+            <!-- Animated progress ring -->
+            <circle id="progress-ring" cx="110" cy="110" r="96" fill="none" stroke="#f55638" stroke-width="12" stroke-linecap="round"
+              stroke-dasharray="603.185" stroke-dashoffset="0" class="transition-all duration-500 ease-out"></circle>
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span id="timer-display" class="text-5xl sm:text-6xl font-bold tracking-tight text-stone-900 tabular-nums">30:00</span>
+            <span id="timer-status" class="mt-2 text-xs font-medium px-3 py-1 rounded-full bg-stone-100 text-stone-600">Ready to Focus</span>
+          </div>
+        </div>
+
+        <!-- Timer control buttons -->
+        <div class="flex items-center justify-center gap-3 w-full mt-5">
+          <button id="start-pause-btn" type="button" class="flex-1 max-w-[180px] py-3 px-6 rounded-2xl bg-tomato-500 hover:bg-tomato-600 active:scale-[0.98] text-white font-semibold text-base shadow-md shadow-tomato-500/25 transition cursor-pointer">
+            Start Focus
+          </button>
+          <button id="reset-btn" type="button" class="py-3 px-5 rounded-2xl bg-stone-100 hover:bg-stone-200 active:scale-[0.98] text-stone-700 font-semibold text-base transition cursor-pointer">
+            Reset
+          </button>
+        </div>
+
+        <!-- Prominent Stop Alarm button shown while ringing -->
+        <button id="timer-stop-sound-btn" type="button" class="hidden w-full max-w-[276px] mt-3 py-3 px-6 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-bold text-base shadow-lg shadow-rose-500/30 animate-pulse transition cursor-pointer">
+          🔕 Stop Alarm Sound
+        </button>
+
+        <!-- Quick preset durations: 10, 20, 30, 45 min -->
+        <div class="w-full mt-6 pt-5 border-t border-stone-100">
+          <p class="text-xs font-semibold text-stone-500 mb-2.5">Quick Countdown Presets</p>
+          <div class="grid grid-cols-4 gap-2" id="preset-buttons">
+            <button type="button" data-minutes="10" class="preset-btn py-2.5 rounded-xl text-sm font-semibold border border-stone-200 bg-stone-50 hover:bg-tomato-50 hover:border-tomato-300 hover:text-tomato-600 transition cursor-pointer">
+              10 min
+            </button>
+            <button type="button" data-minutes="20" class="preset-btn py-2.5 rounded-xl text-sm font-semibold border border-stone-200 bg-stone-50 hover:bg-tomato-50 hover:border-tomato-300 hover:text-tomato-600 transition cursor-pointer">
+              20 min
+            </button>
+            <button type="button" data-minutes="30" class="preset-btn py-2.5 rounded-xl text-sm font-semibold border border-tomato-500 bg-tomato-500 text-white shadow-sm transition cursor-pointer">
+              30 min
+            </button>
+            <button type="button" data-minutes="45" class="preset-btn py-2.5 rounded-xl text-sm font-semibold border border-stone-200 bg-stone-50 hover:bg-tomato-50 hover:border-tomato-300 hover:text-tomato-600 transition cursor-pointer">
+              45 min
+            </button>
+          </div>
+        </div>
+
+        <!-- Custom countdown time input -->
+        <form id="custom-time-form" class="w-full mt-4 flex items-center gap-2">
+          <label for="custom-minutes-input" class="sr-only">Enter custom countdown minutes</label>
+          <div class="relative flex-1">
+            <input id="custom-minutes-input" type="number" min="1" max="180" step="1" placeholder="Custom minutes (1–180)"
+              class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 pr-12 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-400 focus:border-tomato-400 transition" />
+            <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-stone-400 font-medium">min</span>
+          </div>
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-sm font-semibold transition shrink-0 cursor-pointer">
+            Set Time
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: To-Do List for Selected Date -->
+      <section class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-sm border border-stone-200/80 flex flex-col h-full">
+        <div class="flex items-center justify-between gap-2 pb-4 border-b border-stone-100">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-lg font-bold text-stone-900">To-Do List</h2>
+              <span id="selected-date-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-tomato-100 text-tomato-700">Today</span>
+            </div>
+            <p id="selected-date-label" class="text-xs text-stone-500 mt-0.5"></p>
+          </div>
+          <div class="text-right">
+            <span id="task-progress-text" class="text-xs font-semibold text-stone-500 bg-stone-100 px-3 py-1.5 rounded-xl">Completed 0 / 0</span>
+          </div>
+        </div>
+
+        <!-- Add task form (with estimated countdown duration) -->
+        <form id="add-task-form" class="mt-4 space-y-2.5">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="task-title-input" type="text" required maxlength="60" placeholder="Add a task (e.g., Prepare project slides)..."
+              class="flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-400 focus:border-tomato-400 transition" />
+            <div class="flex items-center gap-2">
+              <div class="relative w-28 shrink-0">
+                <input id="task-minutes-input" type="number" min="1" max="180" value="30" required
+                  class="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 pr-10 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-400 focus:border-tomato-400 transition" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-stone-400">min</span>
+              </div>
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-tomato-500 hover:bg-tomato-600 text-white text-sm font-semibold shadow-sm transition shrink-0 cursor-pointer">
+                + Add
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] text-stone-400">Tip: Use "↑ / ↓" to reorder, edit minutes anytime, click "▶ Timer" to load countdown, or "📅" to add to Google Calendar.</p>
+        </form>
+
+        <!-- Task list container -->
+        <div id="task-list" class="mt-4 space-y-2.5 flex-1 max-h-[340px] overflow-y-auto pr-1">
+          <!-- Task items rendered dynamically -->
+        </div>
+
+        <!-- Empty state -->
+        <div id="empty-task-state" class="hidden flex-1 flex flex-col items-center justify-center text-center py-10 px-4 text-stone-400">
+          <div class="text-3xl mb-2">📝</div>
+          <p class="text-sm font-medium text-stone-500">No tasks scheduled for this day yet</p>
+          <p class="text-xs mt-1">Enter a task and countdown duration above to start planning!</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Lower section: Interactive Schedule Calendar -->
+    <section class="bg-white rounded-3xl p-6 shadow-sm border border-stone-200/80">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-lg font-bold text-stone-900 flex items-center gap-2">
+            <span>📅</span> Schedule Calendar
+          </h2>
+          <p class="text-xs text-stone-500 mt-0.5">Click any date to view or pre-schedule tasks and countdown timers</p>
+        </div>
+
+        <!-- Month navigation controls -->
+        <div class="flex items-center gap-2 self-start sm:self-auto">
+          <button id="today-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-tomato-50 text-tomato-600 hover:bg-tomato-100 transition cursor-pointer">
+            Today
+          </button>
+          <div class="flex items-center bg-stone-100 rounded-xl p-1">
+            <button id="prev-month-btn" type="button" aria-label="Previous month" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white text-stone-600 transition cursor-pointer">
+              ‹
+            </button>
+            <span id="calendar-month-label" class="px-3 text-sm font-bold text-stone-800 min-w-[130px] text-center"></span>
+            <button id="next-month-btn" type="button" aria-label="Next month" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white text-stone-600 transition cursor-pointer">
+              ›
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Weekday headers -->
+      <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center mb-2">
+        <div class="text-xs font-semibold text-rose-500 py-1">Sun</div>
+        <div class="text-xs font-semibold text-stone-500 py-1">Mon</div>
+        <div class="text-xs font-semibold text-stone-500 py-1">Tue</div>
+        <div class="text-xs font-semibold text-stone-500 py-1">Wed</div>
+        <div class="text-xs font-semibold text-stone-500 py-1">Thu</div>
+        <div class="text-xs font-semibold text-stone-500 py-1">Fri</div>
+        <div class="text-xs font-semibold text-rose-500 py-1">Sat</div>
+      </div>
+
+      <!-- Calendar grid -->
+      <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-2">
+        <!-- Date cells rendered dynamically -->
+      </div>
+
+      <!-- Legend -->
+      <div class="mt-4 pt-3 border-t border-stone-100 flex flex-wrap items-center gap-4 text-xs text-stone-500">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-tomato-500 inline-block"></span>
+          <span>Pending tasks</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+          <span>All tasks completed</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-full border-2 border-tomato-500 inline-block"></span>
+          <span>Today</span>
+        </div>
+      </div>
+
+      <!-- Google Calendar Integration & Sync Toolbar -->
+      <div class="mt-5 p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-lg bg-white border border-sky-200 flex items-center justify-center text-sm shadow-sm" aria-hidden="true">🗓️</span>
+            <div>
+              <h3 class="text-sm font-bold text-stone-800">Google Calendar Integration</h3>
+              <p id="gcal-selected-date-text" class="text-xs text-stone-500">Selected: Today</p>
+            </div>
+          </div>
+
+          <!-- Default schedule start time -->
+          <div class="flex items-center gap-2 self-start sm:self-auto bg-white px-3 py-1.5 rounded-xl border border-sky-200/80">
+            <label for="gcal-start-time" class="text-xs font-semibold text-stone-600 whitespace-nowrap">Schedule Start</label>
+            <input id="gcal-start-time" type="time" value="09:00"
+              class="text-xs font-semibold text-stone-800 bg-transparent focus:outline-none cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Google Calendar action buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="gcal-add-day-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition cursor-pointer">
+            <span>➕</span>
+            <span>Add Day Schedule to Google Calendar</span>
+          </button>
+          <button id="gcal-view-day-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-sky-100/70 text-sky-700 border border-sky-200 transition cursor-pointer">
+            <span>🔗</span>
+            <span>Open Day in Google Calendar</span>
+          </button>
+          <button id="gcal-export-ics-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 transition cursor-pointer">
+            <span>📥</span>
+            <span>Export All Schedules (.ics)</span>
+          </button>
+          <button id="gcal-embed-toggle-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 transition cursor-pointer sm:ml-auto">
+            <span>🖼️</span>
+            <span id="gcal-embed-toggle-label">Embed My Google Calendar</span>
+          </button>
+        </div>
+
+        <!-- Optional: Embed personal Google Calendar -->
+        <div id="gcal-embed-panel" class="hidden pt-3 border-t border-sky-200/70 space-y-3">
+          <form id="gcal-embed-form" class="flex flex-col sm:flex-row gap-2">
+            <label for="gcal-embed-input" class="sr-only">Enter your Gmail, Calendar ID, or Google Calendar embed URL</label>
+            <input id="gcal-embed-input" type="text" placeholder="Enter your Gmail (e.g., you@gmail.com) or paste Google Calendar embed URL"
+              class="flex-1 rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-400 transition" />
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+                Connect
+              </button>
+              <button id="gcal-embed-clear-btn" type="button" class="hidden px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs sm:text-sm font-semibold transition cursor-pointer">
+                Disconnect
+              </button>
+            </div>
+          </form>
+          <p class="text-[11px] text-stone-500">
+            Note: If you are signed into your Google account in this browser, entering your Gmail lets you preview your Google Calendar directly below (or paste a public embed URL from Google Calendar settings).
+          </p>
+          <div id="gcal-iframe-wrapper" class="hidden rounded-2xl overflow-hidden border border-sky-200 bg-white shadow-inner">
+            <iframe id="gcal-iframe" title="My Google Calendar" class="w-full h-[420px] sm:h-[500px] border-0" loading="lazy"></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    /**
+     * Pomodoro Timer & Calendar Task Planner
+     * Features:
+     * 1. Quick presets (10 / 20 / 30 / 45 min) + manual custom duration input
+     * 2. To-Do list with checkboxes, up/down reordering, live minute editing, timer linking, and deletion
+     * 3. Interactive mini calendar to pre-schedule tasks and durations for any date
+     * 4. Continuous looping alarm chime when time is up until "Stop Sound" is clicked
+     * 5. Google Calendar integration (single task, full day, open date view, .ics batch export, embedded calendar)
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. Constants & Helper Utilities
+      // ==========================================
+      const STORAGE_KEY = 'pomodoro_calendar_tasks_v1';
+      const GCAL_STORAGE_KEY = 'pomodoro_gcal_settings_v1';
+      const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const MONTH_NAMES = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+      ];
+      const MONTH_SHORT_NAMES = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      const USER_TIMEZONE = (function () {
+        try {
+          return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        } catch (err) {
+          return 'UTC';
+        }
+      })();
+
+      /** Convert Date object to YYYY-MM-DD key */
+      function formatDateKey(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      /** Convert YYYY-MM-DD key to readable English date (e.g., Tue, Dec 15, 2026) */
+      function formatReadableDate(dateKey) {
+        const [y, m, d] = dateKey.split('-').map(Number);
+        const dateObj = new Date(y, m - 1, d);
+        const weekday = WEEKDAY_NAMES[dateObj.getDay()];
+        const monthShort = MONTH_SHORT_NAMES[m - 1];
+        return `${weekday}, ${monthShort} ${d}, ${y}`;
+      }
+
+      /** Format seconds as MM:SS */
+      function formatClock(totalSecs) {
+        const safeSecs = Math.max(0, Math.floor(totalSecs));
+        const mins = Math.floor(safeSecs / 60);
+        const secs = safeSecs % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      /** Generate a simple unique task ID */
+      function generateId() {
+        return `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      }
+
+      /** Show top-right toast notification (replaces alert) */
+      const toastContainer = document.getElementById('toast-container');
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colorMap = {
+          success: 'bg-emerald-600 text-white border-emerald-500',
+          alarm: 'bg-rose-600 text-white border-rose-500',
+          info: 'bg-stone-800 text-white border-stone-700',
+        };
+        const styleClass = colorMap[type] || colorMap.info;
+        toast.className = `pointer-events-auto rounded-2xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-lg transition-all duration-300 opacity-0 translate-y-2 ${styleClass}`;
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-2');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', '-translate-y-2');
+          setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+          }, 300);
+        }, 3200);
+      }
+
+      // ==========================================
+      // 2. Application State
+      // ==========================================
+      const today = new Date();
+      const todayKey = formatDateKey(today);
+
+      const state = {
+        // Timer state (default 30 min)
+        totalSeconds: 30 * 60,
+        remainingSeconds: 30 * 60,
+        isRunning: false,
+        timerInterval: null,
+
+        // Audio and continuous alarm state
+        soundEnabled: true,
+        isAlarmRinging: false,
+        alarmInterval: null,
+        fallbackAudioCtx: null,
+
+        // Currently linked focus task
+        activeTaskId: null,
+        activeTaskDateKey: null,
+
+        // Calendar view and selected date
+        selectedDateKey: todayKey,
+        calendarYear: today.getFullYear(),
+        calendarMonth: today.getMonth(),
+
+        // Tasks keyed by date: { "YYYY-MM-DD": [ { id, title, minutes, completed } ] }
+        tasksByDate: {},
+
+        // Google Calendar settings
+        gcalSettings: {
+          startTime: '09:00',
+          embedRaw: '',
+          embedUrl: '',
+        },
+      };
+
+      // ==========================================
+      // 3. DOM References
+      // ==========================================
+      const soundToggleBtn = document.getElementById('sound-toggle-btn');
+      const soundIconEl = document.getElementById('sound-icon');
+      const soundLabelEl = document.getElementById('sound-label');
+      const stopSoundBtn = document.getElementById('stop-sound-btn');
+      const timerStopSoundBtn = document.getElementById('timer-stop-sound-btn');
+
+      const activeTaskDisplayEl = document.getElementById('active-task-display');
+      const clearActiveTaskBtn = document.getElementById('clear-active-task-btn');
+
+      const progressRingEl = document.getElementById('progress-ring');
+      const timerDisplayEl = document.getElementById('timer-display');
+      const timerStatusEl = document.getElementById('timer-status');
+      const startPauseBtn = document.getElementById('start-pause-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const presetBtns = document.querySelectorAll('.preset-btn');
+      const customTimeForm = document.getElementById('custom-time-form');
+      const customMinutesInput = document.getElementById('custom-minutes-input');
+
+      const selectedDateBadgeEl = document.getElementById('selected-date-badge');
+      const selectedDateLabelEl = document.getElementById('selected-date-label');
+      const taskProgressTextEl = document.getElementById('task-progress-text');
+      const addTaskForm = document.getElementById('add-task-form');
+      const taskTitleInput = document.getElementById('task-title-input');
+      const taskMinutesInput = document.getElementById('task-minutes-input');
+      const taskListEl = document.getElementById('task-list');
+      const emptyTaskStateEl = document.getElementById('empty-task-state');
+
+      const calendarMonthLabelEl = document.getElementById('calendar-month-label');
+      const calendarGridEl = document.getElementById('calendar-grid');
+      const prevMonthBtn = document.getElementById('prev-month-btn');
+      const nextMonthBtn = document.getElementById('next-month-btn');
+      const todayBtn = document.getElementById('today-btn');
+
+      const gcalSelectedDateTextEl = document.getElementById('gcal-selected-date-text');
+      const gcalStartTimeInput = document.getElementById('gcal-start-time');
+      const gcalAddDayBtn = document.getElementById('gcal-add-day-btn');
+      const gcalViewDayBtn = document.getElementById('gcal-view-day-btn');
+      const gcalExportIcsBtn = document.getElementById('gcal-export-ics-btn');
+      const gcalEmbedToggleBtn = document.getElementById('gcal-embed-toggle-btn');
+      const gcalEmbedToggleLabel = document.getElementById('gcal-embed-toggle-label');
+      const gcalEmbedPanel = document.getElementById('gcal-embed-panel');
+      const gcalEmbedForm = document.getElementById('gcal-embed-form');
+      const gcalEmbedInput = document.getElementById('gcal-embed-input');
+      const gcalEmbedClearBtn = document.getElementById('gcal-embed-clear-btn');
+      const gcalIframeWrapper = document.getElementById('gcal-iframe-wrapper');
+      const gcalIframe = document.getElementById('gcal-iframe');
+
+      // Ring circumference (r = 96 => 2 * PI * 96 ≈ 603.185)
+      const RING_CIRCUMFERENCE = 2 * Math.PI * 96;
+      progressRingEl.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
+
+      // ==========================================
+      // 4. Audio & Continuous Alarm Controls
+      // ==========================================
+      let chimeSynth = null;
+
+      /** Unlock audio context during user interaction to avoid autoplay blocks */
+      function unlockAudioContext() {
+        try {
+          if (typeof Tone !== 'undefined' && Tone.context && Tone.context.state !== 'running') {
+            Tone.start();
+          }
+        } catch (err) {
+          console.warn('Tone.js failed to start; falling back to Web Audio API:', err);
+        }
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            if (!state.fallbackAudioCtx) {
+              state.fallbackAudioCtx = new AudioCtx();
+            }
+            if (state.fallbackAudioCtx.state === 'suspended') {
+              state.fallbackAudioCtx.resume();
+            }
+          }
+        } catch (err) {
+          console.warn('Web Audio API initialization failed:', err);
+        }
+      }
+
+      /** Play a single three-note chime */
+      function playSingleChime() {
+        if (!state.soundEnabled) return;
+
+        // Primary: Tone.js synthesizer
+        try {
+          if (typeof Tone !== 'undefined') {
+            if (!chimeSynth) {
+              chimeSynth = new Tone.Synth({
+                oscillator: { type: 'triangle' },
+                envelope: { attack: 0.02, decay: 0.2, sustain: 0.15, release: 0.5 },
+              }).toDestination();
+            }
+            const now = Tone.now();
+            chimeSynth.triggerAttackRelease('C5', '8n', now);
+            chimeSynth.triggerAttackRelease('E5', '8n', now + 0.22);
+            chimeSynth.triggerAttackRelease('G5', '4n', now + 0.44);
+            return;
+          }
+        } catch (err) {
+          console.warn('Tone.js playback failed; using native Web Audio fallback:', err);
+        }
+
+        // Fallback: Native Web Audio API
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!state.fallbackAudioCtx) {
+            state.fallbackAudioCtx = new AudioCtx();
+          }
+          const ctx = state.fallbackAudioCtx;
+          if (ctx.state === 'suspended') {
+            ctx.resume();
+          }
+          const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.22);
+            gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.22);
+            gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + idx * 0.22 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.22 + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.22);
+            osc.stop(ctx.currentTime + idx * 0.22 + 0.38);
+          });
+        } catch (err) {
+          console.warn('Unable to play alarm sound:', err);
+        }
+      }
+
+      /** Start continuous alarm loop until user clicks Stop Sound */
+      function startAlarmLoop() {
+        if (!state.soundEnabled) {
+          state.isAlarmRinging = false;
+          updateStopSoundUI();
+          return;
+        }
+        if (state.alarmInterval) {
+          clearInterval(state.alarmInterval);
+        }
+        state.isAlarmRinging = true;
+        updateStopSoundUI();
+        playSingleChime();
+        state.alarmInterval = setInterval(() => {
+          if (!state.isAlarmRinging || !state.soundEnabled) {
+            stopAlarmSound(false);
+            return;
+          }
+          playSingleChime();
+        }, 1600);
+      }
+
+      /** Stop continuous alarm loop */
+      function stopAlarmSound(showFeedback = true) {
+        const wasRinging = state.isAlarmRinging;
+        if (state.alarmInterval) {
+          clearInterval(state.alarmInterval);
+          state.alarmInterval = null;
+        }
+        state.isAlarmRinging = false;
+        updateStopSoundUI();
+        updateTimerUI();
+        if (showFeedback && wasRinging) {
+          showToast('Alarm sound stopped', 'info');
+        }
+      }
+
+      /** Update header and timer Stop Sound button styles */
+      function updateStopSoundUI() {
+        if (state.isAlarmRinging) {
+          stopSoundBtn.disabled = false;
+          stopSoundBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white border border-rose-600 shadow-md shadow-rose-500/25 animate-pulse transition cursor-pointer';
+          timerStopSoundBtn.classList.remove('hidden');
+        } else {
+          stopSoundBtn.disabled = true;
+          stopSoundBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold bg-stone-100 text-stone-400 border border-stone-200 transition cursor-not-allowed';
+          timerStopSoundBtn.classList.add('hidden');
+        }
+      }
+
+      // ==========================================
+      // 5. Local Storage Persistence
+      // ==========================================
+      function loadTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              state.tasksByDate = parsed;
+            }
+          }
+        } catch (err) {
+          console.error('Failed to load local tasks:', err);
+          state.tasksByDate = {};
+        }
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasksByDate));
+        } catch (err) {
+          console.error('Failed to save local tasks:', err);
+        }
+      }
+
+      function loadGCalSettings() {
+        try {
+          const raw = localStorage.getItem(GCAL_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.gcalSettings = {
+              startTime: parsed.startTime || '09:00',
+              embedRaw: parsed.embedRaw || '',
+              embedUrl: parsed.embedUrl || '',
+            };
+          }
+        } catch (err) {
+          console.warn('Failed to load Google Calendar settings:', err);
+        }
+        gcalStartTimeInput.value = state.gcalSettings.startTime;
+        gcalEmbedInput.value = state.gcalSettings.embedRaw;
+      }
+
+      function saveGCalSettings() {
+        try {
+          localStorage.setItem(GCAL_STORAGE_KEY, JSON.stringify(state.gcalSettings));
+        } catch (err) {
+          console.warn('Failed to save Google Calendar settings:', err);
+        }
+      }
+
+      // ==========================================
+      // 5.5 Google Calendar & .ics Export Helpers
+      // ==========================================
+
+      /** Parse schedule start time into [hour, minute] */
+      function getScheduleStartTimeParts() {
+        const val = (gcalStartTimeInput.value || state.gcalSettings.startTime || '09:00').split(':');
+        const hh = Math.max(0, Math.min(23, Number(val[0]) || 9));
+        const mm = Math.max(0, Math.min(59, Number(val[1]) || 0));
+        return [hh, mm];
+      }
+
+      /** Format local Date as YYYYMMDDTHHMMSS for Google Calendar URL */
+      function formatGCalLocalDateTime(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        const hh = String(dateObj.getHours()).padStart(2, '0');
+        const mm = String(dateObj.getMinutes()).padStart(2, '0');
+        const ss = String(dateObj.getSeconds()).padStart(2, '0');
+        return `${y}${m}${d}T${hh}${mm}${ss}`;
+      }
+
+      /** Format UTC Date as YYYYMMDDTHHMMSSZ (RFC 5545) for .ics export */
+      function formatICSDateUTC(dateObj) {
+        return dateObj.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      }
+
+      /** Escape special characters for .ics text fields */
+      function escapeICSText(text) {
+        return String(text || '')
+          .replace(/\\/g, '\\\\')
+          .replace(/;/g, '\\;')
+          .replace(/,/g, '\\,')
+          .replace(/\r?\n/g, '\\n');
+      }
+
+      /** Build Google Calendar "Create Event" URL */
+      function buildGoogleCalendarEventUrl({ title, startDate, endDate, details }) {
+        const params = new URLSearchParams({
+          action: 'TEMPLATE',
+          text: title,
+          dates: `${formatGCalLocalDateTime(startDate)}/${formatGCalLocalDateTime(endDate)}`,
+          details: details || '',
+          ctz: USER_TIMEZONE,
+        });
+        return `https://calendar.google.com/calendar/render?${params.toString()}`;
+      }
+
+      /** Open a single task in Google Calendar (auto-sequenced by task order) */
+      function openTaskInGoogleCalendar(task, taskIndex) {
+        const [y, m, d] = state.selectedDateKey.split('-').map(Number);
+        const [startH, startM] = getScheduleStartTimeParts();
+        const dayTasks = state.tasksByDate[state.selectedDateKey] || [];
+
+        let offsetMinutes = 0;
+        for (let i = 0; i < taskIndex; i++) {
+          offsetMinutes += Number(dayTasks[i]?.minutes) || 0;
+        }
+
+        const startDate = new Date(y, m - 1, d, startH, startM + offsetMinutes, 0);
+        const endDate = new Date(startDate.getTime() + task.minutes * 60000);
+        const details = [
+          `🍅 Focus Task: ${task.title}`,
+          `⏱️ Estimated Duration: ${task.minutes} min`,
+          `📅 Scheduled Date: ${formatReadableDate(state.selectedDateKey)}`,
+          `📌 Status: ${task.completed ? 'Completed' : 'Pending'}`,
+        ].join('\n');
+
+        const url = buildGoogleCalendarEventUrl({
+          title: `🍅 ${task.title}`,
+          startDate,
+          endDate,
+          details,
+        });
+
+        window.open(url, '_blank', 'noopener,noreferrer');
+        showToast(`Opened Google Calendar to add "${task.title}"`, 'success');
+      }
+
+      /** Open the entire selected day's schedule in Google Calendar */
+      function openDayScheduleInGoogleCalendar() {
+        const [y, m, d] = state.selectedDateKey.split('-').map(Number);
+        const [startH, startM] = getScheduleStartTimeParts();
+        const dayTasks = state.tasksByDate[state.selectedDateKey] || [];
+
+        if (dayTasks.length === 0) {
+          const startDate = new Date(y, m - 1, d, startH, startM, 0);
+          const endDate = new Date(startDate.getTime() + 30 * 60000);
+          const url = buildGoogleCalendarEventUrl({
+            title: '🍅 Pomodoro Focus Session',
+            startDate,
+            endDate,
+            details: `Scheduled Date: ${formatReadableDate(state.selectedDateKey)}`,
+          });
+          window.open(url, '_blank', 'noopener,noreferrer');
+          showToast('No tasks yet for this day — opened Google Calendar to create an event', 'info');
+          return;
+        }
+
+        const totalMinutes = dayTasks.reduce((sum, t) => sum + (Number(t.minutes) || 0), 0);
+        const startDate = new Date(y, m - 1, d, startH, startM, 0);
+        const endDate = new Date(startDate.getTime() + Math.max(15, totalMinutes) * 60000);
+
+        let cursorTime = new Date(startDate.getTime());
+        const lines = dayTasks.map((t, idx) => {
+          const itemStart = `${String(cursorTime.getHours()).padStart(2, '0')}:${String(cursorTime.getMinutes()).padStart(2, '0')}`;
+          cursorTime = new Date(cursorTime.getTime() + t.minutes * 60000);
+          const itemEnd = `${String(cursorTime.getHours()).padStart(2, '0')}:${String(cursorTime.getMinutes()).padStart(2, '0')}`;
+          const mark = t.completed ? '☑' : '☐';
+          return `${idx + 1}. ${mark} [${itemStart}-${itemEnd}] ${t.title} (${t.minutes} min)`;
+        });
+
+        const details = [
+          `📅 ${formatReadableDate(state.selectedDateKey)} — Pomodoro Schedule`,
+          `⏱️ Total Focus Time: ${totalMinutes} min (${dayTasks.length} ${dayTasks.length === 1 ? 'task' : 'tasks'})`,
+          '--------------------------------',
+          ...lines,
+        ].join('\n');
+
+        const url = buildGoogleCalendarEventUrl({
+          title: `🍅 Pomodoro Schedule (${dayTasks.length} ${dayTasks.length === 1 ? 'task' : 'tasks'} · ${totalMinutes} min)`,
+          startDate,
+          endDate,
+          details,
+        });
+
+        window.open(url, '_blank', 'noopener,noreferrer');
+        showToast(`Opened Google Calendar for ${state.selectedDateKey} schedule`, 'success');
+      }
+
+      /** Open Google Calendar directly on the selected date */
+      function openGoogleCalendarDayView() {
+        const [y, m, d] = state.selectedDateKey.split('-').map(Number);
+        const url = `https://calendar.google.com/calendar/u/0/r/day/${y}/${m}/${d}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      /** Export all scheduled tasks across all dates as a standard .ics file */
+      function exportAllSchedulesToICS() {
+        const dateKeys = Object.keys(state.tasksByDate).sort();
+        const [startH, startM] = getScheduleStartTimeParts();
+        const nowStamp = formatICSDateUTC(new Date());
+        const events = [];
+
+        dateKeys.forEach((dateKey) => {
+          const dayTasks = state.tasksByDate[dateKey] || [];
+          if (dayTasks.length === 0) return;
+
+          const [y, m, d] = dateKey.split('-').map(Number);
+          let cursorMinutes = 0;
+
+          dayTasks.forEach((task) => {
+            const startDate = new Date(y, m - 1, d, startH, startM + cursorMinutes, 0);
+            const endDate = new Date(startDate.getTime() + task.minutes * 60000);
+            cursorMinutes += Number(task.minutes) || 0;
+
+            const description = `Estimated Focus Time: ${task.minutes} min\nStatus: ${task.completed ? 'Completed' : 'Pending'}`;
+            events.push(
+              [
+                'BEGIN:VEVENT',
+                `UID:${task.id}@pomodoro-planner.local`,
+                `DTSTAMP:${nowStamp}`,
+                `DTSTART:${formatICSDateUTC(startDate)}`,
+                `DTEND:${formatICSDateUTC(endDate)}`,
+                `SUMMARY:${escapeICSText(`🍅 ${task.title}`)}`,
+                `DESCRIPTION:${escapeICSText(description)}`,
+                'END:VEVENT',
+              ].join('\r\n')
+            );
+          });
+        });
+
+        if (events.length === 0) {
+          showToast('No scheduled tasks found to export yet', 'info');
+          return;
+        }
+
+        const icsContent = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//Pomodoro Planner//Calendar Export//EN',
+          'CALSCALE:GREGORIAN',
+          'METHOD:PUBLISH',
+          ...events,
+          'END:VCALENDAR',
+        ].join('\r\n');
+
+        const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+        const downloadUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = `pomodoro-schedule-${state.selectedDateKey}.ics`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(downloadUrl);
+
+        showToast(`Exported ${events.length} ${events.length === 1 ? 'event' : 'events'}! Import via Google Calendar Settings → Import & Export`, 'success');
+      }
+
+      /** Safely parse user input (Gmail, Calendar ID, or embed URL) into a Google Calendar iframe URL */
+      function parseGCalEmbedUrl(rawInput) {
+        const trimmed = (rawInput || '').trim();
+        if (!trimmed) return '';
+
+        let candidate = trimmed;
+        const iframeSrcMatch = trimmed.match(/src=["']([^"']+)["']/i);
+        if (iframeSrcMatch && iframeSrcMatch[1]) {
+          candidate = iframeSrcMatch[1].replace(/&amp;/g, '&');
+        }
+
+        if (/^https:\/\/calendar\.google\.com\/calendar\/embed/i.test(candidate)) {
+          return candidate;
+        }
+
+        if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+          const params = new URLSearchParams({
+            src: candidate,
+            ctz: USER_TIMEZONE,
+            mode: 'MONTH',
+            showTitle: '0',
+            showPrint: '0',
+            showCalendars: '0',
+          });
+          return `https://calendar.google.com/calendar/embed?${params.toString()}`;
+        }
+
+        return null;
+      }
+
+      /** Update Google Calendar integration panel and embed state */
+      function renderGCalPanel() {
+        const dayTasks = state.tasksByDate[state.selectedDateKey] || [];
+        const totalMins = dayTasks.reduce((sum, t) => sum + (Number(t.minutes) || 0), 0);
+        gcalSelectedDateTextEl.textContent =
+          dayTasks.length > 0
+            ? `Selected: ${formatReadableDate(state.selectedDateKey)} (${dayTasks.length} ${dayTasks.length === 1 ? 'task' : 'tasks'} · ${totalMins} min)`
+            : `Selected: ${formatReadableDate(state.selectedDateKey)} (No tasks)`;
+
+        if (state.gcalSettings.embedUrl) {
+          if (gcalIframe.src !== state.gcalSettings.embedUrl) {
+            gcalIframe.src = state.gcalSettings.embedUrl;
+          }
+          gcalIframeWrapper.classList.remove('hidden');
+          gcalEmbedClearBtn.classList.remove('hidden');
+          gcalEmbedToggleLabel.textContent = 'Show / Hide My Google Calendar';
+        } else {
+          gcalIframe.removeAttribute('src');
+          gcalIframeWrapper.classList.add('hidden');
+          gcalEmbedClearBtn.classList.add('hidden');
+          gcalEmbedToggleLabel.textContent = 'Embed My Google Calendar';
+        }
+      }
+
+      // ==========================================
+      // 6. Core Timer Logic
+      // ==========================================
+
+      /** Highlight matching preset button */
+      function updatePresetButtonStyles(minutes) {
+        presetBtns.forEach((btn) => {
+          const btnMins = Number(btn.dataset.minutes);
+          if (btnMins === minutes) {
+            btn.className = 'preset-btn py-2.5 rounded-xl text-sm font-semibold border border-tomato-500 bg-tomato-500 text-white shadow-sm transition cursor-pointer';
+          } else {
+            btn.className = 'preset-btn py-2.5 rounded-xl text-sm font-semibold border border-stone-200 bg-stone-50 hover:bg-tomato-50 hover:border-tomato-300 hover:text-tomato-600 transition cursor-pointer';
+          }
+        });
+      }
+
+      /** Update timer UI (clock display, progress ring, status pill, document title) */
+      function updateTimerUI() {
+        const clockStr = formatClock(state.remainingSeconds);
+        timerDisplayEl.textContent = clockStr;
+
+        const progressRatio = state.totalSeconds > 0
+          ? (state.totalSeconds - state.remainingSeconds) / state.totalSeconds
+          : 0;
+        const dashOffset = RING_CIRCUMFERENCE * progressRatio;
+        progressRingEl.style.strokeDashoffset = `${dashOffset}`;
+
+        if (state.isAlarmRinging) {
+          progressRingEl.setAttribute('stroke', '#e11d48');
+          timerStatusEl.textContent = "Time's up! Ringing...";
+          timerStatusEl.className = 'mt-2 text-xs font-semibold px-3 py-1 rounded-full bg-rose-100 text-rose-700 animate-pulse';
+          startPauseBtn.textContent = 'Restart';
+          document.title = "🔔 Time's Up! | Focus Pomodoro";
+        } else if (state.isRunning) {
+          progressRingEl.setAttribute('stroke', '#f55638');
+          timerStatusEl.textContent = 'Focusing...';
+          timerStatusEl.className = 'mt-2 text-xs font-semibold px-3 py-1 rounded-full bg-tomato-100 text-tomato-700';
+          startPauseBtn.textContent = 'Pause';
+          document.title = `${clockStr} | Focus Pomodoro`;
+        } else if (state.remainingSeconds === 0) {
+          progressRingEl.setAttribute('stroke', '#10b981');
+          timerStatusEl.textContent = 'Session Complete!';
+          timerStatusEl.className = 'mt-2 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-700';
+          startPauseBtn.textContent = 'Start Again';
+          document.title = '✅ Session Complete | Focus Pomodoro';
+        } else if (state.remainingSeconds < state.totalSeconds) {
+          progressRingEl.setAttribute('stroke', '#f59e0b');
+          timerStatusEl.textContent = 'Paused';
+          timerStatusEl.className = 'mt-2 text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-700';
+          startPauseBtn.textContent = 'Resume';
+          document.title = `⏸ ${clockStr} | Focus Pomodoro`;
+        } else {
+          progressRingEl.setAttribute('stroke', '#f55638');
+          timerStatusEl.textContent = 'Ready to Focus';
+          timerStatusEl.className = 'mt-2 text-xs font-medium px-3 py-1 rounded-full bg-stone-100 text-stone-600';
+          startPauseBtn.textContent = 'Start Focus';
+          document.title = 'Pomodoro Timer & Calendar Planner';
+        }
+      }
+
+      /** Apply a new countdown duration in minutes */
+      function setTimerMinutes(minutes, options = { keepActiveTask: false }) {
+        const clamped = Math.max(1, Math.min(180, Math.round(minutes)));
+        pauseTimer();
+        if (state.isAlarmRinging) {
+          stopAlarmSound(false);
+        }
+        state.totalSeconds = clamped * 60;
+        state.remainingSeconds = clamped * 60;
+
+        if (!options.keepActiveTask) {
+          state.activeTaskId = null;
+          state.activeTaskDateKey = null;
+          renderActiveTaskBar();
+          renderTasks();
+        }
+
+        updatePresetButtonStyles(clamped);
+        updateTimerUI();
+      }
+
+      /** Start countdown */
+      function startTimer() {
+        unlockAudioContext();
+        if (state.isAlarmRinging) {
+          stopAlarmSound(false);
+        }
+        if (state.remainingSeconds <= 0) {
+          state.remainingSeconds = state.totalSeconds;
+        }
+        if (state.isRunning) return;
+
+        state.isRunning = true;
+        updateTimerUI();
+
+        state.timerInterval = setInterval(() => {
+          if (state.remainingSeconds > 0) {
+            state.remainingSeconds -= 1;
+            updateTimerUI();
+          }
+          if (state.remainingSeconds <= 0) {
+            handleTimerComplete();
+          }
+        }, 1000);
+      }
+
+      /** Pause countdown */
+      function pauseTimer() {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        state.isRunning = false;
+        updateTimerUI();
+      }
+
+      /** Reset countdown */
+      function resetTimer() {
+        pauseTimer();
+        if (state.isAlarmRinging) {
+          stopAlarmSound(false);
+        }
+        state.remainingSeconds = state.totalSeconds;
+        updateTimerUI();
+      }
+
+      /** Handle countdown completion (triggers continuous alarm) */
+      function handleTimerComplete() {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        state.isRunning = false;
+        state.remainingSeconds = 0;
+
+        startAlarmLoop();
+        updateTimerUI();
+
+        const activeTask = findActiveTask();
+        if (activeTask) {
+          showToast(`⏰ "${activeTask.title}" finished! Click "Stop Sound" to silence the alarm`, 'alarm');
+        } else {
+          showToast('⏰ Pomodoro timer finished! Click "Stop Sound" to silence the alarm', 'alarm');
+        }
+      }
+
+      /** Find currently linked task object */
+      function findActiveTask() {
+        if (!state.activeTaskId || !state.activeTaskDateKey) return null;
+        const list = state.tasksByDate[state.activeTaskDateKey] || [];
+        return list.find((t) => t.id === state.activeTaskId) || null;
+      }
+
+      /** Render current focus task banner */
+      function renderActiveTaskBar() {
+        const activeTask = findActiveTask();
+        if (activeTask) {
+          activeTaskDisplayEl.textContent = `${activeTask.title} (${activeTask.minutes} min)`;
+          clearActiveTaskBtn.classList.remove('hidden');
+        } else {
+          state.activeTaskId = null;
+          state.activeTaskDateKey = null;
+          activeTaskDisplayEl.textContent = 'Free Focus Mode (select a task on the right)';
+          clearActiveTaskBtn.classList.add('hidden');
+        }
+      }
+
+      /** Load a specific task into the Pomodoro timer */
+      function loadTaskToTimer(task) {
+        state.activeTaskId = task.id;
+        state.activeTaskDateKey = state.selectedDateKey;
+        setTimerMinutes(task.minutes, { keepActiveTask: true });
+        renderActiveTaskBar();
+        renderTasks();
+        showToast(`Loaded "${task.title}" (${task.minutes} min) into timer`, 'success');
+      }
+
+      // ==========================================
+      // 7. Task Management (CRUD, Reorder, Live Edit)
+      // ==========================================
+
+      /** Add a task to the selected date */
+      function addTask(title, minutes) {
+        const cleanTitle = title.trim();
+        const clampedMins = Math.max(1, Math.min(180, Math.round(Number(minutes) || 30)));
+        if (!cleanTitle) return;
+
+        if (!state.tasksByDate[state.selectedDateKey]) {
+          state.tasksByDate[state.selectedDateKey] = [];
+        }
+
+        state.tasksByDate[state.selectedDateKey].push({
+          id: generateId(),
+          title: cleanTitle,
+          minutes: clampedMins,
+          completed: false,
+        });
+
+        saveTasks();
+        renderTasks();
+        renderCalendar();
+        showToast(`Added "${cleanTitle}" (${clampedMins} min)`, 'success');
+      }
+
+      /** Toggle task completion state */
+      function toggleTaskCompleted(taskId) {
+        const tasks = state.tasksByDate[state.selectedDateKey] || [];
+        const target = tasks.find((t) => t.id === taskId);
+        if (!target) return;
+        target.completed = !target.completed;
+        saveTasks();
+        renderTasks();
+        renderCalendar();
+      }
+
+      /** Reorder task up (-1) or down (+1) */
+      function moveTask(index, direction) {
+        const tasks = state.tasksByDate[state.selectedDateKey] || [];
+        const targetIndex = index + direction;
+        if (targetIndex < 0 || targetIndex >= tasks.length) return;
+
+        const temp = tasks[index];
+        tasks[index] = tasks[targetIndex];
+        tasks[targetIndex] = temp;
+
+        saveTasks();
+        renderTasks();
+      }
+
+      /** Update task's estimated minutes on the fly */
+      function updateTaskMinutes(taskId, newMinutes) {
+        const tasks = state.tasksByDate[state.selectedDateKey] || [];
+        const target = tasks.find((t) => t.id === taskId);
+        if (!target) return;
+
+        const parsed = Math.round(Number(newMinutes));
+        if (Number.isNaN(parsed) || parsed < 1 || parsed > 180) {
+          showToast('Please enter a duration between 1 and 180 minutes', 'info');
+          renderTasks();
+          return;
+        }
+
+        target.minutes = parsed;
+        saveTasks();
+
+        if (state.activeTaskId === taskId && state.activeTaskDateKey === state.selectedDateKey) {
+          renderActiveTaskBar();
+          if (!state.isRunning && !state.isAlarmRinging) {
+            state.totalSeconds = parsed * 60;
+            state.remainingSeconds = parsed * 60;
+            updatePresetButtonStyles(parsed);
+            updateTimerUI();
+          }
+        }
+
+        renderGCalPanel();
+        showToast(`Updated "${target.title}" to ${parsed} min`, 'info');
+      }
+
+      /** Delete a task */
+      function deleteTask(taskId) {
+        const tasks = state.tasksByDate[state.selectedDateKey] || [];
+        const filtered = tasks.filter((t) => t.id !== taskId);
+        if (filtered.length > 0) {
+          state.tasksByDate[state.selectedDateKey] = filtered;
+        } else {
+          delete state.tasksByDate[state.selectedDateKey];
+        }
+
+        if (state.activeTaskId === taskId && state.activeTaskDateKey === state.selectedDateKey) {
+          state.activeTaskId = null;
+          state.activeTaskDateKey = null;
+          renderActiveTaskBar();
+        }
+
+        saveTasks();
+        renderTasks();
+        renderCalendar();
+      }
+
+      /** Render task list for the currently selected date */
+      function renderTasks() {
+        const tasks = state.tasksByDate[state.selectedDateKey] || [];
+
+        selectedDateLabelEl.textContent = formatReadableDate(state.selectedDateKey);
+        if (state.selectedDateKey === todayKey) {
+          selectedDateBadgeEl.textContent = 'Today';
+          selectedDateBadgeEl.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-tomato-100 text-tomato-700';
+        } else if (state.selectedDateKey > todayKey) {
+          selectedDateBadgeEl.textContent = 'Scheduled';
+          selectedDateBadgeEl.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700';
+        } else {
+          selectedDateBadgeEl.textContent = 'Past';
+          selectedDateBadgeEl.className = 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-stone-200 text-stone-600';
+        }
+
+        const completedCount = tasks.filter((t) => t.completed).length;
+        taskProgressTextEl.textContent = `Completed ${completedCount} / ${tasks.length}`;
+
+        renderGCalPanel();
+
+        taskListEl.innerHTML = '';
+
+        if (tasks.length === 0) {
+          emptyTaskStateEl.classList.remove('hidden');
+          taskListEl.classList.add('hidden');
+          return;
+        }
+
+        emptyTaskStateEl.classList.add('hidden');
+        taskListEl.classList.remove('hidden');
+
+        tasks.forEach((task, index) => {
+          const isActive = state.activeTaskId === task.id && state.activeTaskDateKey === state.selectedDateKey;
+
+          const itemEl = document.createElement('div');
+          itemEl.className = `flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3.5 rounded-2xl border transition ${
+            isActive
+              ? 'bg-tomato-50/70 border-tomato-300 shadow-sm'
+              : task.completed
+              ? 'bg-stone-50/80 border-stone-200/70'
+              : 'bg-white border-stone-200 hover:border-stone-300'
+          }`;
+
+          // Left side: checkbox + task title + inline minute editor
+          const leftWrap = document.createElement('div');
+          leftWrap.className = 'flex items-start gap-3 min-w-0 flex-1';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = Boolean(task.completed);
+          checkbox.setAttribute('aria-label', `Mark ${task.title} as completed`);
+          checkbox.className = 'mt-1 w-5 h-5 rounded-md accent-tomato-500 cursor-pointer shrink-0';
+          checkbox.addEventListener('change', () => toggleTaskCompleted(task.id));
+
+          const infoWrap = document.createElement('div');
+          infoWrap.className = 'min-w-0 flex-1';
+
+          const titleEl = document.createElement('p');
+          titleEl.className = `text-sm font-semibold break-words ${
+            task.completed ? 'line-through text-stone-400' : 'text-stone-800'
+          }`;
+          titleEl.textContent = task.title;
+
+          const metaWrap = document.createElement('div');
+          metaWrap.className = 'mt-1.5 flex items-center gap-1.5 text-xs text-stone-500';
+
+          const clockLabel = document.createElement('span');
+          clockLabel.textContent = '⏱ Est.';
+
+          const minsInput = document.createElement('input');
+          minsInput.type = 'number';
+          minsInput.min = '1';
+          minsInput.max = '180';
+          minsInput.value = String(task.minutes);
+          minsInput.title = 'Edit estimated countdown minutes';
+          minsInput.setAttribute('aria-label', `Estimated minutes for ${task.title}`);
+          minsInput.className = 'w-16 rounded-lg border border-stone-200 bg-stone-50 px-2 py-0.5 text-xs font-semibold text-stone-700 text-center focus:bg-white focus:outline-none focus:ring-2 focus:ring-tomato-400 transition';
+          minsInput.addEventListener('change', (e) => updateTaskMinutes(task.id, e.target.value));
+
+          const unitLabel = document.createElement('span');
+          unitLabel.textContent = 'min';
+
+          metaWrap.appendChild(clockLabel);
+          metaWrap.appendChild(minsInput);
+          metaWrap.appendChild(unitLabel);
+
+          infoWrap.appendChild(titleEl);
+          infoWrap.appendChild(metaWrap);
+
+          leftWrap.appendChild(checkbox);
+          leftWrap.appendChild(infoWrap);
+
+          // Right side actions: reorder + timer + Google Calendar + delete
+          const actionsWrap = document.createElement('div');
+          actionsWrap.className = 'flex items-center gap-1.5 self-end sm:self-center shrink-0';
+
+          const orderGroup = document.createElement('div');
+          orderGroup.className = 'flex items-center bg-stone-100 rounded-xl p-0.5';
+
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.title = 'Move up';
+          upBtn.setAttribute('aria-label', `Move ${task.title} up`);
+          upBtn.disabled = index === 0;
+          upBtn.className = `w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition ${
+            index === 0
+              ? 'text-stone-300 cursor-not-allowed'
+              : 'text-stone-600 hover:bg-white hover:text-stone-900 cursor-pointer'
+          }`;
+          upBtn.textContent = '↑';
+          upBtn.addEventListener('click', () => moveTask(index, -1));
+
+          const downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.title = 'Move down';
+          downBtn.setAttribute('aria-label', `Move ${task.title} down`);
+          downBtn.disabled = index === tasks.length - 1;
+          downBtn.className = `w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition ${
+            index === tasks.length - 1
+              ? 'text-stone-300 cursor-not-allowed'
+              : 'text-stone-600 hover:bg-white hover:text-stone-900 cursor-pointer'
+          }`;
+          downBtn.textContent = '↓';
+          downBtn.addEventListener('click', () => moveTask(index, 1));
+
+          orderGroup.appendChild(upBtn);
+          orderGroup.appendChild(downBtn);
+
+          const loadTimerBtn = document.createElement('button');
+          loadTimerBtn.type = 'button';
+          loadTimerBtn.className = isActive
+            ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-tomato-500 text-white shadow-sm transition cursor-pointer'
+            : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-tomato-50 hover:bg-tomato-100 text-tomato-700 border border-tomato-200/70 transition cursor-pointer';
+          loadTimerBtn.textContent = isActive ? 'Focusing' : '▶ Timer';
+          loadTimerBtn.addEventListener('click', () => loadTaskToTimer(task));
+
+          const gcalTaskBtn = document.createElement('button');
+          gcalTaskBtn.type = 'button';
+          gcalTaskBtn.title = 'Add this task to Google Calendar';
+          gcalTaskBtn.setAttribute('aria-label', `Add ${task.title} to Google Calendar`);
+          gcalTaskBtn.className = 'w-8 h-8 rounded-xl flex items-center justify-center text-sky-600 bg-sky-50 hover:bg-sky-100 border border-sky-200/70 transition cursor-pointer text-sm';
+          gcalTaskBtn.textContent = '📅';
+          gcalTaskBtn.addEventListener('click', () => openTaskInGoogleCalendar(task, index));
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.title = 'Delete task';
+          deleteBtn.setAttribute('aria-label', `Delete ${task.title}`);
+          deleteBtn.className = 'w-8 h-8 rounded-xl flex items-center justify-center text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer';
+          deleteBtn.textContent = '✕';
+          deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+          actionsWrap.appendChild(orderGroup);
+          actionsWrap.appendChild(loadTimerBtn);
+          actionsWrap.appendChild(gcalTaskBtn);
+          actionsWrap.appendChild(deleteBtn);
+
+          itemEl.appendChild(leftWrap);
+          itemEl.appendChild(actionsWrap);
+          taskListEl.appendChild(itemEl);
+        });
+      }
+
+      // ==========================================
+      // 8. Interactive Mini Calendar Rendering
+      // ==========================================
+      function renderCalendar() {
+        const year = state.calendarYear;
+        const month = state.calendarMonth; // 0-11
+        calendarMonthLabelEl.textContent = `${MONTH_NAMES[month]} ${year}`;
+
+        calendarGridEl.innerHTML = '';
+
+        const firstDayWeekday = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        // Leading blank cells
+        for (let i = 0; i < firstDayWeekday; i++) {
+          const emptyCell = document.createElement('div');
+          emptyCell.className = 'h-12 sm:h-14 rounded-xl bg-stone-50/40';
+          calendarGridEl.appendChild(emptyCell);
+        }
+
+        // Days of the month
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const isSelected = dateKey === state.selectedDateKey;
+          const isToday = dateKey === todayKey;
+          const dayTasks = state.tasksByDate[dateKey] || [];
+          const hasTasks = dayTasks.length > 0;
+          const allCompleted = hasTasks && dayTasks.every((t) => t.completed);
+
+          const cellBtn = document.createElement('button');
+          cellBtn.type = 'button';
+          cellBtn.setAttribute('aria-label', formatReadableDate(dateKey));
+
+          let cellClasses = 'h-12 sm:h-14 rounded-xl flex flex-col items-center justify-center relative transition cursor-pointer ';
+          if (isSelected) {
+            cellClasses += 'bg-tomato-500 text-white font-bold shadow-md shadow-tomato-500/25';
+          } else if (isToday) {
+            cellClasses += 'bg-tomato-50 text-tomato-700 font-bold border-2 border-tomato-500 hover:bg-tomato-100';
+          } else {
+            cellClasses += 'bg-stone-50/70 hover:bg-stone-100 text-stone-700 font-medium border border-stone-100';
+          }
+          cellBtn.className = cellClasses;
+
+          const dayNumEl = document.createElement('span');
+          dayNumEl.className = 'text-sm leading-none';
+          dayNumEl.textContent = String(day);
+          cellBtn.appendChild(dayNumEl);
+
+          if (hasTasks) {
+            const indicatorWrap = document.createElement('div');
+            indicatorWrap.className = 'mt-1 flex items-center gap-1';
+
+            const dotEl = document.createElement('span');
+            dotEl.className = `w-2 h-2 rounded-full ${
+              isSelected
+                ? allCompleted
+                  ? 'bg-emerald-200'
+                  : 'bg-white'
+                : allCompleted
+                ? 'bg-emerald-500'
+                : 'bg-tomato-500'
+            }`;
+
+            const countEl = document.createElement('span');
+            countEl.className = `hidden sm:inline text-[10px] leading-none ${
+              isSelected ? 'text-white/90' : 'text-stone-400'
+            }`;
+            countEl.textContent = `${dayTasks.length}`;
+
+            indicatorWrap.appendChild(dotEl);
+            indicatorWrap.appendChild(countEl);
+            cellBtn.appendChild(indicatorWrap);
+          }
+
+          cellBtn.addEventListener('click', () => {
+            state.selectedDateKey = dateKey;
+            renderCalendar();
+            renderTasks();
+          });
+
+          calendarGridEl.appendChild(cellBtn);
+        }
+      }
+
+      // ==========================================
+      // 9. Event Listeners
+      // ==========================================
+
+      // Sound toggle
+      soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) {
+          soundIconEl.textContent = '🔔';
+          soundLabelEl.textContent = 'Sound On';
+          unlockAudioContext();
+          showToast('Alarm sound enabled', 'info');
+        } else {
+          soundIconEl.textContent = '🔇';
+          soundLabelEl.textContent = 'Sound Muted';
+          if (state.isAlarmRinging) {
+            stopAlarmSound(false);
+          }
+          showToast('Alarm sound muted', 'info');
+        }
+      });
+
+      // Stop Sound buttons
+      stopSoundBtn.addEventListener('click', () => stopAlarmSound(true));
+      timerStopSoundBtn.addEventListener('click', () => stopAlarmSound(true));
+
+      // Start / Pause button
+      startPauseBtn.addEventListener('click', () => {
+        if (state.isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      });
+
+      // Reset button
+      resetBtn.addEventListener('click', resetTimer);
+
+      // Unlink active task button
+      clearActiveTaskBtn.addEventListener('click', () => {
+        state.activeTaskId = null;
+        state.activeTaskDateKey = null;
+        renderActiveTaskBar();
+        renderTasks();
+      });
+
+      // Quick presets (10 / 20 / 30 / 45 min)
+      presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = Number(btn.dataset.minutes);
+          setTimerMinutes(mins);
+        });
+      });
+
+      // Custom minutes form
+      customTimeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const mins = Number(customMinutesInput.value);
+        if (!Number.isFinite(mins) || mins < 1 || mins > 180) {
+          showToast('Please enter a whole number between 1 and 180 minutes', 'info');
+          return;
+        }
+        setTimerMinutes(mins);
+        customMinutesInput.value = '';
+        showToast(`Countdown set to ${Math.round(mins)} min`, 'success');
+      });
+
+      // Add task form
+      addTaskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = taskTitleInput.value.trim();
+        const mins = Number(taskMinutesInput.value);
+        if (!title) {
+          showToast('Please enter a task title', 'info');
+          return;
+        }
+        if (!Number.isFinite(mins) || mins < 1 || mins > 180) {
+          showToast('Estimated duration must be between 1 and 180 minutes', 'info');
+          return;
+        }
+        addTask(title, mins);
+        taskTitleInput.value = '';
+        taskTitleInput.focus();
+      });
+
+      // Calendar navigation
+      prevMonthBtn.addEventListener('click', () => {
+        state.calendarMonth -= 1;
+        if (state.calendarMonth < 0) {
+          state.calendarMonth = 11;
+          state.calendarYear -= 1;
+        }
+        renderCalendar();
+      });
+
+      nextMonthBtn.addEventListener('click', () => {
+        state.calendarMonth += 1;
+        if (state.calendarMonth > 11) {
+          state.calendarMonth = 0;
+          state.calendarYear += 1;
+        }
+        renderCalendar();
+      });
+
+      todayBtn.addEventListener('click', () => {
+        const now = new Date();
+        state.calendarYear = now.getFullYear();
+        state.calendarMonth = now.getMonth();
+        state.selectedDateKey = formatDateKey(now);
+        renderCalendar();
+        renderTasks();
+      });
+
+      // Google Calendar actions
+      gcalStartTimeInput.addEventListener('change', () => {
+        state.gcalSettings.startTime = gcalStartTimeInput.value || '09:00';
+        saveGCalSettings();
+      });
+
+      gcalAddDayBtn.addEventListener('click', openDayScheduleInGoogleCalendar);
+      gcalViewDayBtn.addEventListener('click', openGoogleCalendarDayView);
+      gcalExportIcsBtn.addEventListener('click', exportAllSchedulesToICS);
+
+      gcalEmbedToggleBtn.addEventListener('click', () => {
+        gcalEmbedPanel.classList.toggle('hidden');
+      });
+
+      gcalEmbedForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const raw = gcalEmbedInput.value.trim();
+        if (!raw) {
+          showToast('Please enter your Gmail or Google Calendar embed URL', 'info');
+          return;
+        }
+        const parsedUrl = parseGCalEmbedUrl(raw);
+        if (!parsedUrl) {
+          showToast('Invalid format. Enter a valid Gmail, Calendar ID, or Google Calendar embed URL', 'info');
+          return;
+        }
+        state.gcalSettings.embedRaw = raw;
+        state.gcalSettings.embedUrl = parsedUrl;
+        saveGCalSettings();
+        renderGCalPanel();
+        showToast('Connected and displaying your Google Calendar!', 'success');
+      });
+
+      gcalEmbedClearBtn.addEventListener('click', () => {
+        state.gcalSettings.embedRaw = '';
+        state.gcalSettings.embedUrl = '';
+        gcalEmbedInput.value = '';
+        saveGCalSettings();
+        renderGCalPanel();
+        showToast('Disconnected embedded Google Calendar', 'info');
+      });
+
+      // ==========================================
+      // 10. Initialization
+      // ==========================================
+      loadTasks();
+      loadGCalSettings();
+      updateStopSoundUI();
+      updateTimerUI();
+      renderActiveTaskBar();
+      renderTasks();
+      renderCalendar();
+    })();
+  </script>
+</body>
+</html>
